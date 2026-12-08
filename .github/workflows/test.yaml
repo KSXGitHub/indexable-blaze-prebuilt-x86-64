@@ -1,0 +1,110 @@
+name: Test
+
+on:
+  # A branch with an open pull request would otherwise build twice, and the
+  # build is the slowest thing here. `workflow_dispatch` covers a branch that
+  # has no pull request yet.
+  # Nothing the build reads is markdown. On `push` this skips a prose-only
+  # commit; on `pull_request` it only skips a pull request whose whole diff is
+  # prose, because the filter is matched against every file the pull request
+  # changes rather than against the commits just pushed. A prose push to a
+  # mixed pull request still builds.
+  #
+  # The list is written twice because GitHub's workflow parser does not
+  # resolve YAML anchors.
+  push:
+    branches: [master]
+    paths-ignore:
+      - '**.md'
+  pull_request:
+    paths-ignore:
+      - '**.md'
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Check the scripts
+
+    runs-on: ubuntu-24.04
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install mypy and ruff
+        run: pip install -r tools/requirements.txt
+
+      - name: Install just
+        uses: taiki-e/install-action@v2
+        with:
+          tool: just
+
+      - name: Check the Python
+        run: just check-python
+
+      - name: Check the shell scripts
+        run: just check-shell
+
+      - name: Run the unit tests
+        run: just test
+
+  build:
+    name: Build
+
+    # Upstream publishes blaze for ARM64 only, and that blaze is the compiler
+    # here, so the build runs on an ARM64 runner and cross-compiles.
+    runs-on: ubuntu-24.04-arm
+
+    # GitHub ends a job on its own runners at six hours. The limit sits just
+    # under that, so a slow build is reported as a timeout of this job.
+    timeout-minutes: 355
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Cross-compile blaze for x86-64 and write the release archive
+        uses: ./.github/actions/build
+
+      - name: Hand the archive to the smoke test
+        uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+          # The archive is xz already.
+          compression-level: 0
+
+  smoke:
+    name: Smoke test
+
+    needs: build
+
+    # The first machine that can run what the build wrote.
+    runs-on: ubuntu-24.04
+
+    # The first `blaze` command downloads the Rust toolchain it pins and
+    # compiles `std`. The limit is there to end a hang, not to pace a run.
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Take the archive from the build job
+        uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist
+
+      - name: Install the archive and run packages through it
+        uses: ./.github/actions/smoke

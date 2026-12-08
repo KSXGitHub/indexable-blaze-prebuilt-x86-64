@@ -1,0 +1,25 @@
+name: Smoke-test Blaze for x86-64
+description: >-
+  Install the archive in dist/ on an x86-64 runner, which is the first machine
+  that can run the programs the ARM64 build wrote, and run packages through it.
+
+runs:
+  using: composite
+  steps:
+    - name: Let blaze sandbox what it runs
+      uses: ./.github/actions/sandbox
+
+    - name: Install just
+      uses: taiki-e/install-action@v2
+      with:
+        tool: just
+
+    # The smoke test hands the archive to upstream's own installer as well,
+    # which is a file in the source checkout.
+    - name: Fetch the Blaze source
+      shell: bash
+      run: just source
+
+    - name: Install the archive and run packages through it
+      shell: bash
+      run: just smoke-test

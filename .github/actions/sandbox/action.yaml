@@ -1,0 +1,26 @@
+name: Let blaze sandbox what it runs
+description: >-
+  Allow unprivileged user namespaces and lift the locked-memory limit for every
+  later step of the job, which blaze needs on a GitHub runner.
+
+runs:
+  using: composite
+  steps:
+    - name: Allow unprivileged user namespaces and unlimited locked memory
+      shell: bash
+      run: |
+        # blaze runs build scripts, proc-macros and tests inside an
+        # unprivileged user namespace, which Ubuntu's AppArmor refuses until
+        # this is cleared.
+        if [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null || echo 0)" != 0 ]; then
+          sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0
+        fi
+        # blaze registers io_uring buffers, which count against
+        # RLIMIT_MEMLOCK. Each step's shell is started by the runner's worker
+        # process and inherits its limits, so raising the worker's limit raises
+        # the limit of every later step.
+        if [ "$(ulimit -l)" != unlimited ]; then
+          worker=$(pgrep -o -f Runner.Worker)
+          sudo prlimit --pid "$worker" --memlock=unlimited:unlimited
+          prlimit --pid "$worker" --memlock
+        fi
