@@ -19,7 +19,8 @@ from .upstream import download
 
 HOME_MODE = 0o700
 """`blaze` refuses a home directory other users can write to, and a umask of
-`002` makes one, so the mode is set rather than left to the umask."""
+`002` makes one, so the mode is set rather than left to the umask. It is set on
+`HOME` as well as on `BLAZE_HOME` beneath it."""
 
 
 def fetch(plan: Layout) -> Path:
@@ -69,14 +70,15 @@ def install(plan: Layout, archive: Path) -> None:
     otherwise install are left out: `blaze warm-toolchain` fetches what the build
     needs, and the build reads no manual.
     """
-    home = plan.blaze_home
-    home.mkdir(parents=True, exist_ok=True)
-    home.chmod(HOME_MODE)
+    for home in (plan.home, plan.blaze_home):
+        home.mkdir(parents=True, exist_ok=True)
+        home.chmod(HOME_MODE)
     run(
         ["sh", plan.source / "site" / "install.sh", "--verbose"],
         extra_env={
             "BLAZE_ARCHIVE": str(archive),
-            "BLAZE_HOME": str(home),
+            "HOME": str(plan.home),
+            "BLAZE_HOME": str(plan.blaze_home),
             "BLAZE_NO_TOOLCHAIN": "1",
             "BLAZE_NO_MAN": "1",
             "BLAZE_NO_COMPLETIONS": "1",

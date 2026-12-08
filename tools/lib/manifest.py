@@ -51,6 +51,11 @@ where both installers put it."""
 DOCUMENTS = ("LICENSE-APACHE", "LICENSE-MIT", "README.md")
 """Copied from upstream's source checkout into the archive, as upstream's release build copies them."""
 
+HOME_DIRECTORY = ".blaze"
+"""Blaze's home, beneath the user's home. `blaze` reads its toolchain shelf
+from `.blaze/toolchain` beneath `HOME` whatever `BLAZE_HOME` says, so a
+`BLAZE_HOME` anywhere else leaves it without the shelf installed there."""
+
 STAGED = "blaze"
 """The directory of the build directory that the build assembles the archive's content in."""
 

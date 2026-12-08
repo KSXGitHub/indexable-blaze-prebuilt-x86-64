@@ -62,6 +62,11 @@ would be installed.
 one with mode 0700 and refuses an existing one that its group or anyone else
 can write to.
 
+The `blaze` of 0.20261208.0 reads its toolchain shelf from `~/.blaze/toolchain`
+whatever `BLAZE_HOME` says, so a home other than `~/.blaze` leaves it without
+the shelf the install put there. Set `HOME` to the directory above such a home
+when running `blaze` from it.
+
 Upstream's installer takes the archive as well, through `BLAZE_ARCHIVE`:
 
 ```bash
@@ -134,8 +139,8 @@ archive is written with its entries sorted and its ownership dropped.
 
 The build directory is part of the build rather than a matter of taste, because
 a compiler can write the paths it was given into what it produces. The build
-compiles in a fixed directory under `/var/tmp`, with a Blaze home of its own
-inside it. `tools/lib/layout.py` holds the default.
+compiles in a fixed directory under `/var/tmp`, and runs `blaze` with a `HOME`
+of its own inside it. `tools/lib/layout.py` holds the default.
 
 ```bash
 just build

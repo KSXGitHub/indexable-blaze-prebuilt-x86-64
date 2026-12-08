@@ -66,6 +66,7 @@ def environment(plan: Layout) -> dict[str, str]:
     bootstrap is the newest release, which the build has no use for.
     """
     return {
+        "HOME": str(plan.home),
         "BLAZE_HOME": str(plan.blaze_home),
         "PATH": f"{plan.blaze_home / 'bin'}{os.pathsep}{os.environ.get('PATH', '')}",
         SYSROOT_VARIABLE: str(SYSROOT),

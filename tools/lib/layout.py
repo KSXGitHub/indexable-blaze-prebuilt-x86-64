@@ -68,9 +68,14 @@ class Layout:
         return self.version_root / "bootstrap"
 
     @property
+    def home(self) -> Path:
+        """`HOME` while the build runs, so that every part of `blaze`'s home is in the build root."""
+        return self.version_root / "home"
+
+    @property
     def blaze_home(self) -> Path:
         """`BLAZE_HOME` while the build runs: the bootstrap's programs, its shelf, and what `blaze` stores."""
-        return self.version_root / "home"
+        return self.home / manifest.HOME_DIRECTORY
 
     @property
     def stage(self) -> Path:

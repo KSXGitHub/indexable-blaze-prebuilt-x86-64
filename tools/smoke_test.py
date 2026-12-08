@@ -41,6 +41,9 @@ TOOLCHAIN_PROGRAMS = ("cargo", "rustc", "rustup")
 """A directory holding one of these is left off `PATH`, so a run that reached for
 the machine's Rust toolchain fails rather than quietly using it."""
 
+HOME_MODE = 0o700
+"""`blaze` refuses a home that other users can write to."""
+
 UPSTREAM_INSTALLER = "site/install.sh"
 """Upstream's installer, in the Blaze checkout this release was built from."""
 
@@ -153,19 +156,28 @@ def toolchain_free_path(installed: Path) -> str:
     return os.pathsep.join([str(installed), *kept])
 
 
-def blaze_environment(home: Path, scratch: Path) -> dict[str, str]:
+def user_home(work: Path, name: str) -> Path:
+    """A `HOME` of its own, so that neither a rustup toolchain nor a cargo
+    registry left by another run can stand in for what this run has to fetch.
+    Blaze's home goes beneath it, where `blaze` reads its shelf from."""
+    user = work / name
+    user.mkdir(mode=HOME_MODE)
+    (user / manifest.HOME_DIRECTORY).mkdir(mode=HOME_MODE)
+    return user
+
+
+def blaze_environment(user: Path) -> dict[str, str]:
+    """What the installed `blaze` runs with: `user` as `HOME`, and Blaze's home beneath it."""
     environment = {
         name: value
         for name, value in os.environ.items()
         if name not in WITHHELD and not name.startswith(BLAZE_VARIABLE_PREFIX)
     }
+    home = user / manifest.HOME_DIRECTORY
     environment["PATH"] = toolchain_free_path(home / "bin")
+    environment["HOME"] = str(user)
     environment["BLAZE_HOME"] = str(home)
     environment["BLAZE_NO_UPDATE_CHECK"] = "1"
-    # A home of its own, so that neither a rustup toolchain nor a cargo
-    # registry left by another run can stand in for what this run has to fetch.
-    environment["HOME"] = str(scratch / "user")
-    (scratch / "user").mkdir(exist_ok=True)
     return environment
 
 
@@ -219,13 +231,14 @@ def expect_version(pkgver: str, *, cwd: Path, environment: Mapping[str, str]) ->
 def check(plan: layout.Layout, work: Path) -> None:
     metadata = json.loads((plan.dist / manifest.RELEASE_METADATA).read_text(encoding="utf-8"))
     pkgver = metadata["pkgver"]
-    home = work / "home"
+    user = user_home(work, "user")
     # dist/ holds the installer a release uploads, which differs from the
     # checkout's copy in the release it installs by default. Running that one
     # means the file a consumer downloads is the file this check exercises.
-    run([sys.executable, plan.dist / manifest.INSTALLER, "--from-dir", plan.dist, "--home", home])
+    installer = plan.dist / manifest.INSTALLER
+    run([sys.executable, installer, "--from-dir", plan.dist, "--home", user / manifest.HOME_DIRECTORY])
 
-    environment = blaze_environment(home, work)
+    environment = blaze_environment(user)
     packages = work / "packages"
     packages.mkdir()
     expect_version(pkgver, cwd=packages, environment=environment)
@@ -246,19 +259,19 @@ def check(plan: layout.Layout, work: Path) -> None:
     expect(["run", "-q"], output=DEPENDENT_OUTPUT, cwd=dependent, environment=environment)
 
     # The archive is in upstream's layout, so upstream's installer takes it.
-    upstream_home = work / "upstream-home"
-    upstream_home.mkdir(mode=0o700)
+    upstream_user = user_home(work, "upstream-user")
     run(
         ["sh", plan.source / UPSTREAM_INSTALLER, "--verbose"],
         extra_env={
             "BLAZE_ARCHIVE": str(plan.dist / metadata["archive"]["file"]),
-            "BLAZE_HOME": str(upstream_home),
+            "HOME": str(upstream_user),
+            "BLAZE_HOME": str(upstream_user / manifest.HOME_DIRECTORY),
             "BLAZE_NO_TOOLCHAIN": "1",
             "BLAZE_NO_MAN": "1",
             "BLAZE_NO_COMPLETIONS": "1",
         },
     )
-    upstream_environment = blaze_environment(upstream_home, work)
+    upstream_environment = blaze_environment(upstream_user)
     expect_version(pkgver, cwd=packages, environment=upstream_environment)
 
     say(f"smoke-test: the installed blaze {pkgver} ran, tested and fetched for a package on {manifest.TARGET}")

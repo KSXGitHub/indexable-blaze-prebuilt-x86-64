@@ -247,6 +247,9 @@ class BlazeHome(unittest.TestCase):
         with mock.patch.dict(os.environ, {"BLAZE_HOME": ""}):
             self.assertEqual(self.installer.blaze_home(None), Path.home() / ".blaze")
 
+    def test_defaults_to_the_home_blaze_reads_its_shelf_from(self) -> None:
+        self.assertEqual(self.installer.HOME_DEFAULT, manifest.HOME_DIRECTORY)
+
     def test_an_explicit_directory_wins(self) -> None:
         with mock.patch.dict(os.environ, {"BLAZE_HOME": "/blaze"}):
             self.assertEqual(self.installer.blaze_home(Path("/x")), Path("/x"))

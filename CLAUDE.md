@@ -132,6 +132,13 @@ is published until the programs have run on x86-64.
 `install.py` both create the home with mode 0700 for that reason, since a umask
 of 002 otherwise leaves it group-writable.
 
+`blaze` reads its toolchain shelf, and the clang `warm-toolchain` checks, from
+`.blaze` beneath `HOME` whatever `BLAZE_HOME` says, and the rest of its home,
+the store among it, from `BLAZE_HOME`. Upstream's own CI sets `BLAZE_HOME` to
+`$HOME/.blaze`, so it never sees the two apart. The build and the smoke test
+therefore give `blaze` a `HOME` of their own with `BLAZE_HOME` at `.blaze`
+beneath it, and `tools/lib/manifest.py` names that directory once.
+
 ## The archive is in upstream's layout
 
 The archive holds one directory laid out as upstream's own archives are, so
@@ -149,7 +156,7 @@ Upstream cuts one shelf and copies it into the archive of every target, and
 A compiler can write the paths it was given into what it produces, so the
 directories the build uses are inputs to it. `tools/lib/layout.py` defaults
 `build_root` to `/var/tmp/indexable-blaze-prebuilt-x86-64`, and the source
-checkout and the Blaze home the build compiles with both sit under it, so that
+checkout and the `HOME` the build runs `blaze` with both sit under it, so that
 every directory the build hands `blaze` is the same on every machine.
 
 Every input is pinned except one. The source is the commit `upstream-commit`

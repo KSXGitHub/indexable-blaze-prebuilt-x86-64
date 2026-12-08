@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import unittest
 from dataclasses import replace
+from pathlib import Path
 
-from lib import blaze_build
+from lib import blaze_build, layout, manifest
 from lib.elf_needs import Needs
+from lib.release import Pins, Release
 
 SHIPPABLE = Needs(
     elf_class="ELF64",
@@ -49,3 +51,25 @@ class PinnedManifest(unittest.TestCase):
         for text in ("", "\n", self.DIGEST[:-1], self.DIGEST.upper(), f"{self.DIGEST} {self.DIGEST}", "../toolchain"):
             with self.subTest(text):
                 self.assertIsNone(blaze_build.pinned_manifest(text))
+
+
+class Environment(unittest.TestCase):
+    PLAN = layout.Layout(
+        repo=Path("/repo"),
+        release=Release("0.20261208.0", "0"),
+        pins=Pins("0" * 40, "0" * 64),
+        build_root=Path("/build-root"),
+        blaze_repo="https://example.invalid/blaze",
+        blaze_releases="https://example.invalid/releases",
+    )
+
+    def test_blaze_home_is_the_one_beneath_home(self) -> None:
+        """`blaze` reads its shelf from beneath `HOME` and the rest of its home
+        from `BLAZE_HOME`, so the two have to name one directory."""
+        variables = blaze_build.environment(self.PLAN)
+        self.assertEqual(Path(variables["BLAZE_HOME"]), Path(variables["HOME"]) / manifest.HOME_DIRECTORY)
+
+    def test_both_are_in_the_build_root(self) -> None:
+        variables = blaze_build.environment(self.PLAN)
+        self.assertTrue(Path(variables["HOME"]).is_relative_to(self.PLAN.build_root))
+        self.assertTrue(variables["PATH"].startswith(f"{variables['BLAZE_HOME']}/bin"))
