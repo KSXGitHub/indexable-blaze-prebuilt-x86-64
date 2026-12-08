@@ -204,6 +204,20 @@ class ParseRelease(unittest.TestCase):
                     self.parse()
                 self.metadata["archive"][key] = original
 
+    def test_reads_a_release_whose_programs_name_no_glibc_version(self) -> None:
+        self.metadata["glibc"] = None
+        self.assertIsNone(self.parse().glibc)  # type: ignore[attr-defined]
+
+    def test_refuses_a_glibc_version_that_is_absent_or_not_a_string(self) -> None:
+        for glibc in (2.34, ["2.34"]):
+            with self.subTest(glibc):
+                self.metadata["glibc"] = glibc
+                with self.assertRaises(self.installer.InstallError):
+                    self.parse()
+        del self.metadata["glibc"]
+        with self.assertRaises(self.installer.InstallError):
+            self.parse()
+
     def test_refuses_a_link_to_something_that_is_not_one_of_the_programs(self) -> None:
         self.metadata["archive"]["links"] = {"blaze": "README.md"}
         with self.assertRaises(self.installer.InstallError):

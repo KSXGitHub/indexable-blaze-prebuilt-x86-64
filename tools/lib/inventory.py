@@ -14,6 +14,7 @@ from __future__ import annotations
 from typing import Any
 
 from . import manifest
+from .blaze_build import GLIBC_CEILING
 
 BLAZE_REPOSITORY = "https://github.com/indexable-inc/blaze"
 
@@ -32,6 +33,20 @@ def paragraph(*sentences: str) -> str:
     fragments is what lets the source stay wrapped while the output is not.
     """
     return " ".join(sentences)
+
+
+def needs_paragraph(metadata: dict[str, Any], libraries: str) -> str:
+    """What the programs ask of the machine, as `release.json` records it."""
+    if metadata["glibc"] is None:
+        return paragraph(
+            f"The programs run on `{metadata['target']}` and load {libraries}.",
+            "`blaze` links them without glibc symbol versions, so they name no glibc version of their own;",
+            f"upstream supports glibc {GLIBC_CEILING} or newer.",
+        )
+    return paragraph(
+        f"The programs run on `{metadata['target']}` with glibc {metadata['glibc']} or newer,",
+        f"and load {libraries}.",
+    )
 
 
 def render(metadata: dict[str, Any]) -> str:
@@ -64,10 +79,7 @@ def render(metadata: dict[str, Any]) -> str:
             "in the layout of upstream's own archives. |",
         ),
         "",
-        paragraph(
-            f"The programs run on `{metadata['target']}` with glibc {metadata['glibc']} or newer,",
-            f"and load {libraries}.",
-        ),
+        needs_paragraph(metadata, libraries),
         "",
         "## Installing",
         "",

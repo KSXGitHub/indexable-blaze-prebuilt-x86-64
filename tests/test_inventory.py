@@ -96,6 +96,14 @@ class Render(unittest.TestCase):
         self.assertIn("glibc 2.34 or newer", body)
         self.assertIn("`libm.so.6`, `libc.so.6`", body)
 
+    def test_says_that_programs_without_symbol_versions_name_no_glibc_version(self) -> None:
+        body = inventory.render({**METADATA, "glibc": None})
+        self.assertEqual(hard_line_breaks(body), [])
+        self.assertIn("name no glibc version", body)
+        self.assertIn("glibc 2.34 or newer", body)
+        self.assertIn("`libm.so.6`, `libc.so.6`", body)
+        self.assertNotIn("None", body)
+
     def test_puts_on_path_the_directory_the_installer_installs_into(self) -> None:
         installer = load(layout.repository_root() / manifest.INSTALLER)
         directory = f"$HOME/{installer.HOME_DEFAULT}/bin"

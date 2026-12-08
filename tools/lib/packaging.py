@@ -113,13 +113,16 @@ def stamp_installer(source: Path, destination: Path, tag: str) -> None:
     destination.write_text(stamped, encoding="utf-8")
 
 
-def what_programs_need(stage: Path) -> tuple[str, list[str]]:
-    """The newest glibc any program needs, and every library any of them loads, in the order they name them."""
-    glibc = "0"
+def what_programs_need(stage: Path) -> tuple[str | None, list[str]]:
+    """The newest glibc any program names, or None when none names one, and
+    every library any of them loads, in the order they name them."""
+    glibc: str | None = None
     libraries: list[str] = []
     for program in manifest.PROGRAMS:
         needs = elf_needs.needs_of(stage / program.binary)
-        if elf_needs.version_numbers(needs.glibc) > elf_needs.version_numbers(glibc):
+        if needs.glibc is not None and (
+            glibc is None or elf_needs.version_numbers(needs.glibc) > elf_needs.version_numbers(glibc)
+        ):
             glibc = needs.glibc
         libraries += [library for library in needs.libraries if library not in libraries]
     return glibc, libraries

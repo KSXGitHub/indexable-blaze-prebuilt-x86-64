@@ -57,7 +57,22 @@ Symbol table '.dynsym' contains 5 entries:
      3: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND __isoc23_strtol@GLIBC_2.38 (4)
      4: 0000000000001130    34 FUNC    GLOBAL DEFAULT   14 exported
 """
-"""Trimmed from what `readelf --wide --dyn-syms` prints, with a C23 import added."""
+"""Trimmed from what `readelf --wide --use-dynamic --syms` prints, with a C23 import added."""
+
+UNVERSIONED_SYMBOLS = """
+Symbol table for image contains 76 entries:
+   Num:    Value          Size Type    Bind   Vis      Ndx Name
+     0: 0000000000000000     0 NOTYPE  LOCAL  DEFAULT  UND
+     1: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND pthread_attr_getstack
+     2: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND read
+"""
+"""Trimmed from what `readelf --wide --use-dynamic --syms` prints for a program `blaze` links,
+which binds no import to a version."""
+
+UNVERSIONED = """
+No version information found in this file.
+"""
+"""What `readelf --wide --version-info` prints for a program `blaze` links."""
 
 
 class HeaderField(unittest.TestCase):
@@ -74,6 +89,27 @@ class HeaderField(unittest.TestCase):
 class UndefinedGlobals(unittest.TestCase):
     def test_lists_the_global_imports_and_nothing_weak_local_or_defined(self) -> None:
         self.assertEqual(elf_needs.undefined_globals(SYMBOLS), ["getenv@GLIBC_2.2.5", "__isoc23_strtol@GLIBC_2.38"])
+
+    def test_lists_an_import_that_is_bound_to_no_version(self) -> None:
+        self.assertEqual(elf_needs.undefined_globals(UNVERSIONED_SYMBOLS), ["pthread_attr_getstack", "read"])
+
+
+class ParseNeeds(unittest.TestCase):
+    def test_reads_each_listing(self) -> None:
+        needs = elf_needs.parse_needs("program", HEADER, DYNAMIC, SYMBOLS, VERSIONS)
+        self.assertEqual(needs.machine, "Advanced Micro Devices X86-64")
+        self.assertEqual(needs.glibc, "2.34")
+        self.assertEqual(needs.libraries, ("libssl.so.3", "libcrypto.so.3", "libc.so.6"))
+        self.assertIn("getenv@GLIBC_2.2.5", needs.undefined)
+
+    def test_reads_a_binary_blaze_links(self) -> None:
+        needs = elf_needs.parse_needs("program", HEADER, DYNAMIC, UNVERSIONED_SYMBOLS, UNVERSIONED)
+        self.assertIsNone(needs.glibc)
+        self.assertEqual(needs.undefined, ("pthread_attr_getstack", "read"))
+
+    def test_refuses_a_binary_that_loads_libraries_and_lists_no_import(self) -> None:
+        with self.assertRaises(ElfError):
+            elf_needs.parse_needs("program", HEADER, DYNAMIC, "", UNVERSIONED)
 
 
 class VersionNumbers(unittest.TestCase):
@@ -118,6 +154,14 @@ class RequiredGlibc(unittest.TestCase):
         only_symbols = VERSIONS[: VERSIONS.index("Version needs section")]
         with self.assertRaises(ElfError):
             elf_needs.required_glibc(only_symbols)
+
+    def test_a_binary_without_symbol_versions_names_no_glibc_version(self) -> None:
+        self.assertIsNone(elf_needs.required_glibc(UNVERSIONED))
+
+    def test_a_needs_section_without_glibc_is_still_refused(self) -> None:
+        without_glibc = VERSIONS[: VERSIONS.index("  0x0020:")]
+        with self.assertRaises(ElfError):
+            elf_needs.required_glibc(without_glibc)
 
     def test_reports_a_glibc_version_that_is_not_numbered(self) -> None:
         with self.assertRaises(ElfError):

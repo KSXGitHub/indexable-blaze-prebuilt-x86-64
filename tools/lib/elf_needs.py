@@ -20,6 +20,9 @@ LIBRARY_FIELD = "Shared library: ["
 VERSION_NEEDS_HEADER = "Version needs section"
 SECTION_HEADER = "Version "
 GLIBC_PREFIX = "GLIBC_"
+NO_VERSIONS = "No version information found in this file."
+"""What `readelf --version-info` prints for a binary with no symbol versions,
+which is every binary `blaze` links."""
 WEAK_FLAG = "WEAK"
 HEADER_INDENT = "  "
 CLASS_FIELD = "Class:"
@@ -43,14 +46,15 @@ class Needs:
     machine: str
     """The instruction set the header names, such as `Advanced Micro Devices X86-64`."""
 
-    glibc: str
-    """The newest glibc symbol version the binary cannot start without."""
+    glibc: str | None
+    """The newest glibc symbol version the binary cannot start without, or None
+    for a binary that carries no symbol versions and so names none."""
 
     libraries: tuple[str, ...]
     """The shared libraries the binary names, in the order it names them."""
 
     undefined: tuple[str, ...]
-    """The global symbols the binary imports, as `--dyn-syms` spells them."""
+    """The global symbols the binary imports, as `readelf --syms` spells them."""
 
 
 def header_field(header: str, field: str) -> str:
@@ -70,7 +74,7 @@ def header_field(header: str, field: str) -> str:
 
 
 def undefined_globals(symbols: str) -> list[str]:
-    """The global symbols `readelf --dyn-syms` lists as undefined, which the binary imports.
+    """The global symbols `readelf --use-dynamic --syms` lists as undefined, which the binary imports.
 
     Each such row reads `   1: 0000000000000000  0 FUNC  GLOBAL DEFAULT  UND getenv@GLIBC_2.2.5 (3)`.
     """
@@ -118,8 +122,9 @@ def _version(name: str) -> tuple[int, ...]:
         raise ElfError(f"the binary needs {name}, which is not a numbered glibc version") from error
 
 
-def required_glibc(versions: str) -> str:
-    """The newest glibc version `readelf --version-info` says the binary requires.
+def required_glibc(versions: str) -> str | None:
+    """The newest glibc version `readelf --version-info` says the binary requires,
+    or None when `readelf` finds no symbol versions in it at all.
 
     A requirement marked `WEAK` is not one: every symbol bound to it is a weak
     reference, which the program looks up at run time and does without when the
@@ -127,6 +132,8 @@ def required_glibc(versions: str) -> str:
     all the same. Each entry of the needs section reads
     `0x0230:   Name: GLIBC_2.34  Flags: none  Version: 2`.
     """
+    if any(line.strip() == NO_VERSIONS for line in versions.splitlines()):
+        return None
     inside = False
     required: list[str] = []
     for line in versions.splitlines():
@@ -145,12 +152,33 @@ def required_glibc(versions: str) -> str:
     return max(required, key=_version)[len(GLIBC_PREFIX) :]
 
 
-def needs_of(binary: Path) -> Needs:
-    header = output(["readelf", "--wide", "--file-header", binary])
+def parse_needs(name: str, header: str, dynamic: str, symbols: str, versions: str) -> Needs:
+    """What the four `readelf` listings of the binary `name` say it needs.
+
+    A binary that loads a library and lists no symbol it imports is refused,
+    because that is what `readelf --dyn-syms` prints for a binary `blaze` links:
+    it reads the symbols through the section headers, which such a binary does
+    not have. `needs_of` reads them through the dynamic segment instead.
+    """
+    libraries = tuple(needed_libraries(dynamic))
+    undefined = tuple(undefined_globals(symbols))
+    if libraries and not undefined:
+        raise ElfError(f"readelf lists no symbol that {name} imports, though it loads {', '.join(libraries)}")
     return Needs(
         elf_class=header_field(header, CLASS_FIELD),
         machine=header_field(header, MACHINE_FIELD),
-        glibc=required_glibc(output(["readelf", "--wide", "--version-info", binary])),
-        libraries=tuple(needed_libraries(output(["readelf", "--wide", "--dynamic", binary]))),
-        undefined=tuple(undefined_globals(output(["readelf", "--wide", "--dyn-syms", binary]))),
+        glibc=required_glibc(versions),
+        libraries=libraries,
+        undefined=undefined,
+    )
+
+
+def needs_of(binary: Path) -> Needs:
+    """What `readelf` says `binary` needs."""
+    return parse_needs(
+        binary.name,
+        header=output(["readelf", "--wide", "--file-header", binary]),
+        dynamic=output(["readelf", "--wide", "--dynamic", binary]),
+        symbols=output(["readelf", "--wide", "--use-dynamic", "--syms", binary]),
+        versions=output(["readelf", "--wide", "--version-info", binary]),
     )

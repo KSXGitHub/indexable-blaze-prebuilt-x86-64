@@ -24,6 +24,9 @@ class Problems(unittest.TestCase):
         self.assertEqual(blaze_build.problems(SHIPPABLE), [])
         self.assertEqual(blaze_build.problems(replace(SHIPPABLE, glibc="2.17")), [])
 
+    def test_a_program_that_names_no_glibc_version_has_none(self) -> None:
+        self.assertEqual(blaze_build.problems(replace(SHIPPABLE, glibc=None, undefined=("getenv", "strtol"))), [])
+
     def test_a_program_for_another_machine_or_class(self) -> None:
         for needs in (replace(SHIPPABLE, machine="AArch64"), replace(SHIPPABLE, elf_class="ELF32")):
             with self.subTest(needs):

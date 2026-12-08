@@ -7,7 +7,8 @@ compiler pins its toolchain and clang itself. The build runs in a fixed
 directory, so repeating it produces the same bytes.
 
 Each program is checked as upstream's release build checks it before the
-archive is assembled: an x86-64 ELF64 file that starts on glibc 2.34.
+archive is assembled: an x86-64 ELF64 file that names no glibc newer than 2.34
+and imports none of the C23 variants glibc 2.38 added.
 """
 
 from __future__ import annotations
@@ -55,7 +56,7 @@ def compile_programs(plan: layout.Layout) -> None:
         found = blaze_build.problems(elf_needs.needs_of(built))
         if found:
             raise CommandError(f"{program.binary} cannot ship: {'; '.join(found)}")
-        say(f"build-blaze: {program.binary} is an x86-64 program that starts on glibc {blaze_build.GLIBC_CEILING}")
+        say(f"build-blaze: {program.binary} passes the checks for x86-64 and glibc {blaze_build.GLIBC_CEILING}")
 
 
 def assemble(plan: layout.Layout) -> None:

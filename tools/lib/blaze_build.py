@@ -100,7 +100,7 @@ def problems(needs: Needs) -> list[str]:
         found.append(f"it is {needs.elf_class}, not {ELF_CLASS}")
     if needs.machine != MACHINE:
         found.append(f"it is built for {needs.machine}, not {MACHINE}")
-    if version_numbers(needs.glibc) > version_numbers(GLIBC_CEILING):
+    if needs.glibc is not None and version_numbers(needs.glibc) > version_numbers(GLIBC_CEILING):
         found.append(f"it needs glibc {needs.glibc}, newer than {GLIBC_CEILING}")
     imported = [symbol for symbol in needs.undefined if symbol.startswith(ISOC23_PREFIX)]
     if imported:

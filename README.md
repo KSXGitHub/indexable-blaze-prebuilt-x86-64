@@ -29,10 +29,10 @@ builds of it do.
 An archive holding one directory in upstream's layout: `blaze` under its
 versioned name with a `blaze` link to it, the helper programs `blaze` runs, the
 `toolchain` shelf, which holds the manifest of the toolchain `blaze` pins and
-the sources of its standard libraries, and upstream's README and licences. Beside it are `install.py`, `release.json` and
-`SHA256SUMS`. The release notes list the archive with its size, and state the
-glibc version and the shared libraries the programs need, as read off the
-programs themselves.
+the sources of its standard libraries, and upstream's README and licences.
+Beside it are `install.py`, `release.json` and `SHA256SUMS`. The release notes
+list the archive with its size, and state what the programs need from the
+machine, as read off the programs themselves.
 
 ## Installing
 

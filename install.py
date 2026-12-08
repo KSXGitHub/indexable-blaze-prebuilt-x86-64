@@ -93,7 +93,7 @@ class ReleaseDescription:
     pkgver: str
     target: str
     blaze_commit: str
-    glibc: str
+    glibc: str | None
     libraries: tuple[str, ...]
     archive: ArchiveDescription
 
@@ -107,6 +107,15 @@ def _field(source: dict[str, Any], key: str, kind: type[FieldType]) -> FieldType
     value = source[key]
     if not isinstance(value, kind):
         raise InstallError(f"{RELEASE_METADATA} field {key!r} should be {kind.__name__}")
+    return value
+
+
+def _optional_string(source: dict[str, Any], key: str) -> str | None:
+    if key not in source:
+        raise InstallError(f"{RELEASE_METADATA} has no {key!r}")
+    value = source[key]
+    if value is not None and not isinstance(value, str):
+        raise InstallError(f"{RELEASE_METADATA} field {key!r} should be str or null")
     return value
 
 
@@ -153,7 +162,7 @@ def parse_release(text: str) -> ReleaseDescription:
         pkgver=_field(document, "pkgver", str),
         target=_field(document, "target", str),
         blaze_commit=_field(document, "blaze_commit", str),
-        glibc=_field(document, "glibc", str),
+        glibc=_optional_string(document, "glibc"),
         libraries=_strings(document, "libraries"),
         archive=archive,
     )
@@ -382,7 +391,11 @@ def main(argv: list[str] | None = None) -> int:
 
     if arguments.list:
         sys.stdout.write(f"{description.tag} for {description.target}, built from Blaze {description.blaze_commit}\n")
-        sys.stdout.write(f"  needs glibc {description.glibc} or newer and {', '.join(description.libraries)}\n")
+        loads = ", ".join(description.libraries)
+        if description.glibc is None:
+            sys.stdout.write(f"  loads {loads}, and names no glibc version\n")
+        else:
+            sys.stdout.write(f"  needs glibc {description.glibc} or newer and {loads}\n")
         sys.stdout.write(f"  {archive.file}  {human_size(archive.size)}\n")
         for program in archive.programs:
             sys.stdout.write(f"    {program}\n")
