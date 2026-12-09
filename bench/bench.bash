@@ -14,6 +14,7 @@
 #   RELAX    the relax binary
 #   BLAZE_PRISTINE  a copy of BLAZE_HOME, without bin/ and toolchain/, restored before a first run
 #   REPEAT   cached runs per program (default 5)
+#   RUN_TIMEOUT  seconds before one run is stopped (default 1800)
 set -u
 : "${BENCH:?}" "${PERF:?}" "${MSG:?}" "${OUT:?}" "${MACHINE:?}" "${RUNNERS:?}"
 REPEAT=${REPEAT:-5}
@@ -97,7 +98,7 @@ time_one() { # runner program scenario run
   label=$runner-$prog-$scenario-$run
   cd "$dir"
   start=$(date +%s.%N)
-  timeout 1800 /usr/bin/time -f '%M' -o "$OUT/logs/$label.rss" "${CMD[@]}" "${ARGS[@]}" > "$OUT/logs/$label.out" 2> "$OUT/logs/$label.err" < /dev/null
+  timeout -k 30 "${RUN_TIMEOUT:-1800}" /usr/bin/time -f '%M' -o "$OUT/logs/$label.rss" "${CMD[@]}" "${ARGS[@]}" > "$OUT/logs/$label.out" 2> "$OUT/logs/$label.err" < /dev/null
   code=$?
   end=$(date +%s.%N)
   { sed 's/^EDITED //' "$OUT/logs/$label.out"; echo "exit $code"; } > "$OUT/logs/$label.cmp"

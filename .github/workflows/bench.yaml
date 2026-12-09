@@ -1,5 +1,6 @@
-# Throwaway: times Blaze, Relax, run-rs, cargo and Python on the same ARM64 machine, with the
-# programs and harness under bench/.
+# Throwaway: times Blaze, run-rs, cargo and Python on one ARM64 machine, with the programs and
+# harness under bench/. Relax is timed on x86-64 instead: at dec2c5b it does not compile for Linux
+# on ARM64.
 name: bench
 
 on:
@@ -12,7 +13,6 @@ permissions:
 env:
   BLAZE_VERSION: 0.20261208.0
   ARM64_SHA256: 7c04290a85b3dbc4fe3a9cffba6cf33e13042976e828eda8cbb73eca14fbb9c6
-  RELAX_COMMIT: dec2c5b01e9ff22d2a34e34bd08b5202b5997109
   PERFECTIONIST_COMMIT: cf471e5a72954a8093c61ea055d02ab2ecb50911
   RUST_TOOLCHAIN: 1.100.1
   BLAZE_NO_UPDATE_CHECK: '1'
@@ -68,16 +68,6 @@ jobs:
           set -euo pipefail
           time cargo install --locked run-rs@0.6.63
           rust --version
-      - name: Build Relax
-        id: relax
-        continue-on-error: true
-        run: |
-          set -euo pipefail
-          git init -q relax && cd relax
-          git fetch -q --depth 1 https://github.com/makepad/relax "$RELAX_COMMIT"
-          git checkout -q FETCH_HEAD
-          time cargo build --release -p relax-runner --bin relax
-          echo "RELAX=$PWD/target/release/relax" >> "$GITHUB_ENV"
       - name: Programs, data and a perfectionist checkout with a staged version bump
         run: |
           set -euo pipefail
@@ -97,20 +87,25 @@ jobs:
           } >> "$GITHUB_ENV"
       - name: Native release builds of every program
         run: time bash bench/setup-native.bash
-      - name: Warm Blaze, then keep a copy of its home to restore before each first run
+      - name: Fetch the Rust Blaze builds with, as Blaze's installer does
+        timeout-minutes: 30
         run: |
           set -euo pipefail
           mkdir -p out
           start=$(date +%s.%N)
-          blaze warm-toolchain --target aarch64-unknown-linux-gnu --stats
+          timeout -k 30 1500 blaze toolchain 2>&1 | tee out/blaze-toolchain.log || echo "blaze toolchain failed; the first run fetches it instead"
           end=$(date +%s.%N)
-          printf 'arm64-github\tblaze\tsetup\twarm-toolchain\t1\t%.3f\t0\t\t\n' "$(echo "$end - $start" | bc)" >> out/setup.tsv
+          printf 'arm64-github\tblaze\tsetup\ttoolchain\t1\t%.3f\t0\t\t\n' "$(echo "$end - $start" | bc)" >> out/setup.tsv
+          du -sh ~/.blaze/* || true
+      - name: First run of Blaze on this machine, then a copy of its home to restore before each first run
+        timeout-minutes: 40
+        run: |
+          set -euo pipefail
           cp -r bench/progs/hello /tmp/warmup
-          cd /tmp/warmup
           start=$(date +%s.%N)
-          blaze run --stats --allow-all -- warm up
+          (cd /tmp/warmup && timeout -k 30 2100 blaze run --stats --allow-all -- warm up) 2>&1 | tee out/blaze-first-ever-run.log || echo "the first run failed"
           end=$(date +%s.%N)
-          printf 'arm64-github\tblaze\tsetup\tfirst-ever-run\t1\t%.3f\t0\t\t\n' "$(echo "$end - $start" | bc)" >> "$GITHUB_WORKSPACE/out/setup.tsv"
+          printf 'arm64-github\tblaze\tsetup\tfirst-ever-run\t1\t%.3f\t0\t\t\n' "$(echo "$end - $start" | bc)" >> out/setup.tsv
           mkdir -p ~/blaze-pristine
           for entry in ~/.blaze/*; do
             case $(basename "$entry") in bin|toolchain) ;; *) cp -a "$entry" ~/blaze-pristine/ ;; esac
@@ -118,15 +113,13 @@ jobs:
           du -sh ~/.blaze/* ~/blaze-pristine
           echo "BLAZE_PRISTINE=$HOME/blaze-pristine" >> "$GITHUB_ENV"
       - name: Benchmark
-        run: |
-          runners="native python runrs cargo blaze"
-          if [ -n "${RELAX:-}" ]; then runners="native python runrs relax cargo blaze"; fi
-          RUNNERS=$runners REPEAT=5 bash bench/bench.bash
+        timeout-minutes: 150
+        run: RUNNERS="native python runrs cargo blaze" REPEAT=5 RUN_TIMEOUT=900 bash bench/bench.bash
       - name: Results
         if: always()
         run: |
           cat out/setup.tsv out/results.tsv || true
-          for file in out/logs/blaze-*-first-1.err out/logs/relax-*-first-1.err; do
+          for file in out/logs/blaze-*-first-1.err; do
             [ -f "$file" ] || continue
             echo "::group::$file"; tail -n 40 "$file"; echo "::endgroup::"
           done
