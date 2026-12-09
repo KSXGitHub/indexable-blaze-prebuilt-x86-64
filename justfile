@@ -44,6 +44,10 @@ bootstrap:
 build-blaze:
     ./scripts/build-blaze.bash
 
+# Print the directories the build cache carries from one run to the next
+cache-paths:
+    @./scripts/cache-paths.bash
+
 # Write the build tree into the release archive under dist/
 package:
     ./scripts/package.bash

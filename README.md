@@ -156,8 +156,8 @@ just compare-release 0.20261208.0-0
 It gives a verdict per asset: matching, differing, missing from the rebuild, or
 produced by the rebuild and absent from the release. The
 [reproducibility workflow](.github/workflows/reproducibility.yaml) runs the
-same build and the same comparison, and is started by hand rather than on a
-schedule.
+same build and the same comparison with the build cache switched off, and is
+started by hand rather than on a schedule.
 
 ## Building it yourself
 

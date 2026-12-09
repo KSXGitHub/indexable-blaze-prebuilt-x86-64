@@ -22,6 +22,24 @@ BUILD_ROOT_DEFAULT = Path("/var/tmp/indexable-blaze-prebuilt-x86-64")  # noqa: S
 BLAZE_REPO_DEFAULT = "https://github.com/indexable-inc/blaze"
 BLAZE_RELEASES_DEFAULT = f"{BLAZE_REPO_DEFAULT}/releases/download"
 
+CACHED_DIRECTORIES = (
+    "store",
+    "sources",
+    "proc-macro",
+    "build-script",
+    "native-code-v1",
+    "native-sysroot-v1",
+    "warm-toolchain",
+    "c-cache",
+    "sdk-answers",
+    "pgo",
+)
+"""What `blaze` computes into its home, which the build cache carries from one
+run to the next: the list upstream's own `.github/actions/blaze` restores and
+saves. The programs and the shelf are left out, because the bootstrap step
+installs them again in seconds, and so is the clang shelf, which upstream's
+`ensure-clang.sh` fetches again in under two minutes."""
+
 
 @dataclass(frozen=True)
 class Layout:
@@ -76,6 +94,11 @@ class Layout:
     def blaze_home(self) -> Path:
         """`BLAZE_HOME` while the build runs: the bootstrap's programs, its shelf, and what `blaze` stores."""
         return self.home / manifest.HOME_DIRECTORY
+
+    @property
+    def cached(self) -> tuple[Path, ...]:
+        """The directories the build cache carries from one run to the next."""
+        return tuple(self.blaze_home / name for name in CACHED_DIRECTORIES)
 
     @property
     def stage(self) -> Path:

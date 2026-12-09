@@ -4,6 +4,14 @@ description: >-
   upstream's ARM64 blaze of the same version, and write the release archive.
   Runs on an ARM64 runner.
 
+inputs:
+  cache:
+    description: >-
+      Whether to read and write the build cache. Set it to 'false' to prove that
+      a release can be rebuilt from its recorded inputs alone.
+    required: false
+    default: 'true'
+
 runs:
   using: composite
   steps:
@@ -28,6 +36,36 @@ runs:
     - name: Fetch, check and install upstream's ARM64 blaze
       shell: bash
       run: just bootstrap
+
+    - name: Name what the build cache holds
+      id: cache
+      if: inputs.cache == 'true'
+      shell: bash
+      run: |
+        {
+          echo "pkgver=$(cat pkgver)"
+          echo "paths<<END_OF_PATHS"
+          just cache-paths
+          echo "END_OF_PATHS"
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Cache what blaze computes
+      if: inputs.cache == 'true'
+      uses: actions/cache@v6
+      with:
+        # What `blaze` computes into its home, and nothing the steps before
+        # this one install there: `tools/lib/layout.py` lists it. Restoring it
+        # after the bootstrap step leaves the programs and the shelf as that
+        # step installed them.
+        path: ${{ steps.cache.outputs.paths }}
+        # The key carries pkgver but not pkgrel, so every build revision of one
+        # upstream release reads the same cache. The run id makes each key new,
+        # so a run always restores the most recent match, and a run whose job
+        # succeeds saves what it ends with. `actions/cache` saves nothing for a
+        # job that fails or times out.
+        key: build-${{ runner.os }}-${{ runner.arch }}-${{ steps.cache.outputs.pkgver }}-${{ github.run_id }}
+        restore-keys: |
+          build-${{ runner.os }}-${{ runner.arch }}-${{ steps.cache.outputs.pkgver }}-
 
     - name: Cross-compile the programs and assemble them with the shelf
       shell: bash

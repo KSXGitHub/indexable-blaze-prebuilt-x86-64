@@ -170,6 +170,13 @@ which upstream's release build uses as well.
 Changing any of these changes the published checksums, so a change to one is a
 change to the release rather than to the build script.
 
+The `Test` and `Deployment` workflows carry what `blaze` computes into its home
+from one run to the next in GitHub's cache, under a key that names `pkgver`, so
+a tag pushed after a green `Test` run on `master` builds from that run's store.
+`tools/lib/layout.py` lists the directories, which are the ones upstream's own
+CI caches. The `Reproducibility` workflow switches the cache off, so it is the
+check that a store carried between runs builds what a build from nothing builds.
+
 ## Cutting a release
 
 1. Run `just bump <version>` to pin an upstream release, such as
@@ -220,7 +227,7 @@ two files that no import ties together.
 runs all of it on a pull request, on `master` and on demand. Its `paths-ignore`
 skips a prose-only commit pushed to `master`, and a pull request whose whole
 diff is prose, but not a prose commit pushed to a pull request that also changes
-code: there the filter reads the whole diff.
+code: there the filter reads the whole diff. Such a push builds off the cache.
 
 A bash script that is being executed must not be edited. Bash reads a script
 incrementally and seeks back to a byte offset between commands, so rewriting the

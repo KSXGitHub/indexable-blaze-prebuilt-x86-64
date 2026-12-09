@@ -72,6 +72,15 @@ class Environment(unittest.TestCase):
         variables = blaze_build.environment(self.PLAN)
         self.assertEqual(Path(variables["BLAZE_HOME"]), Path(variables["HOME"]) / manifest.HOME_DIRECTORY)
 
+    def test_the_cache_holds_what_blaze_computes_and_not_what_the_bootstrap_installs(self) -> None:
+        """The bootstrap step installs the programs and the shelf over a restored
+        cache, so a cached copy of either is stored, restored and then replaced."""
+        home = blaze_build.environment(self.PLAN)["BLAZE_HOME"]
+        for directory in self.PLAN.cached:
+            with self.subTest(directory):
+                self.assertEqual(directory.parent, Path(home))
+                self.assertNotIn(directory.name, ("bin", manifest.SHELF_DIRECTORY))
+
     def test_both_are_in_the_build_root(self) -> None:
         variables = blaze_build.environment(self.PLAN)
         self.assertTrue(Path(variables["HOME"]).is_relative_to(self.PLAN.build_root))

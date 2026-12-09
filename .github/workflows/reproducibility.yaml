@@ -1,9 +1,11 @@
 name: Reproducibility
 
-# Rebuild a published release from its recorded inputs and compare the result
-# against the checksums that release carries. A difference means something outside the pinned inputs reached the
+# Rebuild a published release from its recorded inputs, with the build cache
+# switched off, and compare the result against the checksums that release
+# carries. A difference means something outside the pinned inputs reached the
 # build: a changed runner image, something fetched afresh that the pins do not
-# cover, a timestamp that escaped SOURCE_DATE_EPOCH.
+# cover, a timestamp that escaped SOURCE_DATE_EPOCH, or a record the cache
+# carried that a build from nothing does not make.
 #
 # Run by hand, because a full build is the most expensive thing in this
 # repository and nothing needs this answer on a schedule. Reach for it when a
@@ -50,9 +52,11 @@ jobs:
         with:
           ref: ${{ steps.release.outputs.tag }}
 
-      - name: Build blaze again
+      - name: Build blaze again, without the cache
         if: steps.release.outputs.tag != ''
         uses: ./.github/actions/build
+        with:
+          cache: 'false'
 
       - name: Compare against the checksums the release carries
         if: steps.release.outputs.tag != ''
