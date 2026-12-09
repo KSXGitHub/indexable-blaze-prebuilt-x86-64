@@ -105,6 +105,7 @@ time_one() { # runner program scenario run
   if cmp -s "$OUT/logs/$label.cmp" "$OUT/native/$prog.expected"; then verdict=same; else verdict=different; fi
   printf '%s\t%s\t%s\t%s\t%s\t%.3f\t%s\t%s\t%s\n' "$MACHINE" "$runner" "$prog" "$scenario" "$run" \
     "$(echo "$end - $start" | bc)" "$code" "$(tail -1 "$OUT/logs/$label.rss")" "$verdict" | tee -a "$RESULTS"
+  LAST_CODE=$code
 }
 
 for prog in $PROGRAMS; do
@@ -118,6 +119,8 @@ for prog in $PROGRAMS; do
       *)
         empty_cache "$runner" "$prog"
         time_one "$runner" "$prog" first 1
+        # A first run stopped by the timeout leaves nothing cached, so the later runs would only repeat it.
+        if [ "$LAST_CODE" = 124 ]; then continue; fi
         for run in $(seq 1 "$REPEAT"); do time_one "$runner" "$prog" cached "$run"; done
         edit_main "$prog"
         time_one "$runner" "$prog" edited 1

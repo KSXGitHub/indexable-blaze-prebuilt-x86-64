@@ -113,8 +113,8 @@ jobs:
           du -sh ~/.blaze/* ~/blaze-pristine
           echo "BLAZE_PRISTINE=$HOME/blaze-pristine" >> "$GITHUB_ENV"
       - name: Benchmark
-        timeout-minutes: 150
-        run: RUNNERS="native python runrs cargo blaze" REPEAT=5 RUN_TIMEOUT=900 bash bench/bench.bash
+        timeout-minutes: 270
+        run: PROGRAMS="deploy-check jsonsum tomljson" RUNNERS="native blaze" REPEAT=3 RUN_TIMEOUT=2700 bash bench/bench.bash
       - name: Results
         if: always()
         run: |
