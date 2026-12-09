@@ -1,0 +1,138 @@
+# Throwaway: times Blaze, Relax, run-rs, cargo and Python on the same ARM64 machine, with the
+# programs and harness under bench/.
+name: bench
+
+on:
+  push:
+    branches: [claude/hopeful-albattani-nht3ud]
+
+permissions:
+  contents: read
+
+env:
+  BLAZE_VERSION: 0.20261208.0
+  ARM64_SHA256: 7c04290a85b3dbc4fe3a9cffba6cf33e13042976e828eda8cbb73eca14fbb9c6
+  RELAX_COMMIT: dec2c5b01e9ff22d2a34e34bd08b5202b5997109
+  PERFECTIONIST_COMMIT: cf471e5a72954a8093c61ea055d02ab2ecb50911
+  RUST_TOOLCHAIN: 1.100.1
+  BLAZE_NO_UPDATE_CHECK: '1'
+  BLAZE_NO_LAN_PEER: '1'
+
+jobs:
+  bench:
+    name: Benchmark on ARM64
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 300
+    steps:
+      - name: Report the machine
+        run: |
+          nproc; free -g; df -h /; uname -a; head -2 /etc/os-release
+          cat /proc/cpuinfo | grep -m3 -i 'model\|implementer\|part' || true
+      - uses: actions/checkout@v4
+      - name: Sandbox and locked memory
+        run: |
+          if [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null || echo 0)" != 0 ]; then
+            sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+          if [ "$(ulimit -l)" != unlimited ]; then
+            worker=$(pgrep -o -f Runner.Worker)
+            sudo prlimit --pid "$worker" --memlock=unlimited:unlimited
+          fi
+      - name: Rust toolchain
+        run: |
+          set -euo pipefail
+          if ! command -v rustup; then
+            curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+            export PATH=$HOME/.cargo/bin:$PATH
+          fi
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update
+          rustup default "$RUST_TOOLCHAIN"
+          cargo --version
+      - name: Install Blaze
+        run: |
+          set -euo pipefail
+          name=blaze-v$BLAZE_VERSION-aarch64-unknown-linux-gnu
+          curl -fsSLO "https://blaze-releases.ix.dev/v$BLAZE_VERSION/$name.tar.xz"
+          echo "$ARM64_SHA256  $name.tar.xz" | sha256sum -c
+          tar -xJf "$name.tar.xz"
+          mkdir -p ~/.blaze/bin ~/.blaze/toolchain
+          cp "$name/blaze-$BLAZE_VERSION" "$name/blaze-launcher" "$name/blaze-fact-shim" ~/.blaze/bin/
+          ln -s "blaze-$BLAZE_VERSION" ~/.blaze/bin/blaze
+          cp "$name/toolchain/"* ~/.blaze/toolchain/
+          echo "$HOME/.blaze/bin" >> "$GITHUB_PATH"
+          echo "BLAZE_HOME=$HOME/.blaze" >> "$GITHUB_ENV"
+          ~/.blaze/bin/blaze --version
+      - name: Install run-rs
+        run: |
+          set -euo pipefail
+          time cargo install --locked run-rs@0.6.63
+          rust --version
+      - name: Build Relax
+        id: relax
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          git init -q relax && cd relax
+          git fetch -q --depth 1 https://github.com/makepad/relax "$RELAX_COMMIT"
+          git checkout -q FETCH_HEAD
+          time cargo build --release -p relax-runner --bin relax
+          echo "RELAX=$PWD/target/release/relax" >> "$GITHUB_ENV"
+      - name: Programs, data and a perfectionist checkout with a staged version bump
+        run: |
+          set -euo pipefail
+          git clone -q --filter=blob:none https://github.com/KSXGitHub/perfectionist perf
+          git -C perf checkout -q "$PERFECTIONIST_COMMIT"
+          git -C perf config user.email bench@example.invalid
+          git -C perf config user.name bench
+          mkdir -p bench/data
+          python3 bench/mkdata.py bench/data/items.json
+          bash bench/prep-perf.bash "$PWD/perf" "$PWD/release-msg.txt"
+          {
+            echo "BENCH=$PWD/bench"
+            echo "PERF=$PWD/perf"
+            echo "MSG=$PWD/release-msg.txt"
+            echo "OUT=$PWD/out"
+            echo "MACHINE=arm64-github"
+          } >> "$GITHUB_ENV"
+      - name: Native release builds of every program
+        run: time bash bench/setup-native.bash
+      - name: Warm Blaze, then keep a copy of its home to restore before each first run
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          start=$(date +%s.%N)
+          blaze warm-toolchain --target aarch64-unknown-linux-gnu --stats
+          end=$(date +%s.%N)
+          printf 'arm64-github\tblaze\tsetup\twarm-toolchain\t1\t%.3f\t0\t\t\n' "$(echo "$end - $start" | bc)" >> out/setup.tsv
+          cp -r bench/progs/hello /tmp/warmup
+          cd /tmp/warmup
+          start=$(date +%s.%N)
+          blaze run --stats --allow-all -- warm up
+          end=$(date +%s.%N)
+          printf 'arm64-github\tblaze\tsetup\tfirst-ever-run\t1\t%.3f\t0\t\t\n' "$(echo "$end - $start" | bc)" >> "$GITHUB_WORKSPACE/out/setup.tsv"
+          mkdir -p ~/blaze-pristine
+          for entry in ~/.blaze/*; do
+            case $(basename "$entry") in bin|toolchain) ;; *) cp -a "$entry" ~/blaze-pristine/ ;; esac
+          done
+          du -sh ~/.blaze/* ~/blaze-pristine
+          echo "BLAZE_PRISTINE=$HOME/blaze-pristine" >> "$GITHUB_ENV"
+      - name: Benchmark
+        run: |
+          runners="native python runrs cargo blaze"
+          if [ -n "${RELAX:-}" ]; then runners="native python runrs relax cargo blaze"; fi
+          RUNNERS=$runners REPEAT=5 bash bench/bench.bash
+      - name: Results
+        if: always()
+        run: |
+          cat out/setup.tsv out/results.tsv || true
+          for file in out/logs/blaze-*-first-1.err out/logs/relax-*-first-1.err; do
+            [ -f "$file" ] || continue
+            echo "::group::$file"; tail -n 40 "$file"; echo "::endgroup::"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench-arm64
+          path: out/
+          if-no-files-found: warn

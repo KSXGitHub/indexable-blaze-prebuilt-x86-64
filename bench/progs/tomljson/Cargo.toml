@@ -1,0 +1,11 @@
+[package]
+name = "tomljson"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+clap = { version = "4.6.1", features = ["derive"] }
+derive_more = { version = "2.1.1", default-features = false, features = ["display"] }
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.145"
+toml = "1.1.2"
